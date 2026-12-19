@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beat Companion: manager view</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#e4e2da;--brand:#1f4d3a;--red:#b3261e;--amber:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1f1f1d;--ink:#f1efe8;--mute:#a19f96;--line:#33322e;--brand:#6fbf95;--red:#ff9a90;--amber:#f0c36a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:26px 0 6px}
+p.sub{color:var(--mute);margin:2px 0 10px}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.k{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}.k b{display:block;font-size:24px}.k span{font-size:13px;color:var(--mute)}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:720px}th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{font-size:12px;color:var(--mute);font-weight:600}
+td.hot{color:var(--red);font-weight:650}td.warm{color:var(--amber);font-weight:650}
+a{color:var(--brand)}
+</style>
+</head>
+<body><main>
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h1>Manager view</h1><a href="/">BDM app</a></div>
+<p class="sub" id="asof"></p>
+<h2>What the existing visit log says (3 months, as submitted)</h2>
+<p class="sub">Self-reported, so read these as questions to ask, not verdicts.</p>
+<div class="kp" id="kp"></div>
+<div class="wrap"><table id="t1"></table></div>
+<h2>Visits recorded in the new app</h2>
+<p class="sub">Each visit carries a location check. “Area” means another shop was within 100 m, so GPS could not separate the doors.</p>
+<div class="wrap"><table id="t2"></table></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+fetch('/api/manager').then(r=>r.json()).then(d=>{
+  const t=d.audit.totals;
+  $('#asof').textContent=`Data runs to ${d.as_of}. ${t.sites} counters after merging duplicate codes.`;
+  $('#kp').innerHTML=[
+   [t.pct_visits_to_top+'%','of visits go to the '+t.top_sites+' counters that make 80% of billing'],
+   [t.pct_visits_no_billing+'%','of visits are to counters with no billing in 6 months ('+t.sites_no_billing+' of them)'],
+   [t.pct_out_of_territory+'%','of visits are outside the BDM’s own territory'],
+   [t.closed_but_long,'visits say “shop closed” but log 20+ minutes'],
+   [t.same_minute,'visits share the exact same BDM, date and minute with another'],
+   [t.odd_hours,'visits checked in before 8am or after 8pm'],
+  ].map(([a,b])=>`<div class="k"><b>${a}</b><span>${b}</span></div>`).join('');
+  const cls=(v,hi,mid)=>v>=hi?'hot':v>=mid?'warm':'';
+  $('#t1').innerHTML=`<tr><th>BDM</th><th>Territory</th><th>Visits</th><th>% to top counters</th><th>% to no-billing</th><th>% out of territory</th><th>Closed but 20m+</th><th>Same-minute</th><th>Odd hours</th></tr>`+
+   d.audit.rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.territory)}</td><td>${r.visits}</td><td>${r.pct_top}%</td><td class="${cls(r.pct_no_billing,45,40)}">${r.pct_no_billing}%</td><td class="${cls(r.pct_out_of_territory,8,5)}">${r.pct_out_of_territory}%</td><td>${r.closed_but_long}</td><td class="${r.same_minute>=4?'warm':''}">${r.same_minute}</td><td>${r.odd_hours}</td></tr>`).join('');
+  $('#t2').innerHTML=d.live.length?`<tr><th>BDM</th><th>Visits</th><th>Owner met</th><th>Location confirmed</th><th>Area only</th><th>Units agreed</th><th>₹ collected</th></tr>`+
+   d.live.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.visits}</td><td>${r.met}</td><td>${r.verified}</td><td>${r.area}</td><td>${r.orders}</td><td>${r.collected}</td></tr>`).join(''):`<tr><td style="color:var(--mute)">No visits recorded in the app yet. Open the BDM app and save one.</td></tr>`;
+});
+</script>
+</body></html>
